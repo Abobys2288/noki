@@ -8,11 +8,19 @@
  * Как подключить:
  *  1. Открой таблицу -> Расширения -> Apps Script.
  *  2. Замени код на этот и сохрани.
- *  3. Разверни как веб-приложение: Execute as "Me", Who has access "Anyone".
- *  4. URL из развёртывания вставь в web/config.js -> webhookUrl.
+ *  3. Один раз запусти функцию authorize() и разреши доступ к Диску и Таблицам.
+ *  4. Разверни как веб-приложение: Execute as "Me", Who has access "Anyone".
+ *  5. URL из развёртывания вставь в web/config.js -> webhookUrl.
  */
 
 const CHAT_FOLDER = 'Noki Chats';
+
+/** Запусти это вручную один раз — Google попросит доступ к Диску. */
+function authorize() {
+  DriveApp.getRootFolder();
+  SpreadsheetApp.getActiveSpreadsheet();
+  return 'ok';
+}
 
 function doPost(e) {
   try {

@@ -365,7 +365,7 @@ function findMessage(id) {
 
 async function postWebhook(kind, record) {
   const url = (CFG.webhookUrl || '').trim();
-  if (!url) return false;
+  if (!url) return { ok: false, error: 'webhookUrl не задан' };
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -379,22 +379,31 @@ async function postWebhook(kind, record) {
         record,
       }),
     });
-    return res.ok;
+    const raw = await res.text();
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch (_) {}
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    if (data && data.ok === false) {
+      return { ok: false, error: String(data.error || 'ошибка вебхука') };
+    }
+    return { ok: true, data };
   } catch (err) {
     console.warn('[noki] webhook', err);
-    return false;
+    return { ok: false, error: String(err?.message || err) };
   }
 }
 
 async function sendToWebhook(kind, rec) {
-  const ok = await postWebhook(kind, rec.data);
-  if (ok) {
+  const result = await postWebhook(kind, rec.data);
+  if (result.ok) {
     rec.sent = true;
     rec.sentAt = new Date().toISOString();
     saveFeedback();
     updateInfoUI();
   }
-  return ok;
+  return result.ok;
 }
 
 function pendingFeedback() {
@@ -421,9 +430,13 @@ async function flushFeedback(manual = false) {
   state.feedbackFlushing = true;
   updateInfoUI();
   let sent = 0;
+  let lastError = '';
   for (const item of pending) {
-    const ok = await postWebhook(item.kind, item.rec.data);
-    if (!ok) continue;
+    const result = await postWebhook(item.kind, item.rec.data);
+    if (!result.ok) {
+      lastError = result.error || '';
+      continue;
+    }
     item.rec.sent = true;
     item.rec.sentAt = new Date().toISOString();
     sent += 1;
@@ -435,11 +448,15 @@ async function flushFeedback(manual = false) {
 
   if (manual || sent) {
     const left = pending.length - sent;
-    toast(
-      left ? `Отправлено ${sent} из ${pending.length}, остальное попробую позже.` : `Оценки отправлены: ${sent}.`,
-      left > 0,
-      left > 0 ? 4500 : 2400
-    );
+    if (!sent && lastError) {
+      toast('Вебхук не принял оценки: ' + lastError.slice(0, 220), true, 7000);
+    } else {
+      toast(
+        left ? `Отправлено ${sent} из ${pending.length}, остальное попробую позже.` : `Оценки отправлены: ${sent}.`,
+        left > 0,
+        left > 0 ? 4500 : 2400
+      );
+    }
   }
 }
 
@@ -1014,21 +1031,30 @@ async function exportRecentChats() {
 
   state.chatExporting = true;
   updateExportUI();
-  const ok = await postWebhook('chat_export', {
+  const result = await postWebhook('chat_export', {
     exportedAt: new Date().toISOString(),
     count: chats.length,
     chats,
   });
   state.chatExporting = false;
 
-  if (ok) {
+  if (result.ok) {
     const at = new Date().toISOString();
     writeJson(CHAT_EXPORT_KEY, { at, count: chats.length });
     updateExportUI();
     toast(`Отправил ${chats.length} чат(ов) на Google Диск.`, false, 3200);
   } else {
     updateExportUI();
-    toast('Не получилось отправить чаты. Проверь вебхук и попробуй ещё раз.', true, 4800);
+    const error = result.error || 'неизвестная ошибка';
+    if (/DriveApp|uprawnie|permission|auth/i.test(error)) {
+      toast(
+        'Нет доступа к Google Диску. В Apps Script запусти authorize() и разреши доступ.',
+        true,
+        7500
+      );
+    } else {
+      toast('Не получилось отправить чаты: ' + error.slice(0, 220), true, 6500);
+    }
   }
 }
 
@@ -1287,7 +1313,7 @@ function bootWorker() {
 
   let worker;
   try {
-    worker = new Worker('./worker.js?v=8', { name: 'noki-engine' });
+    worker = new Worker('./worker.js?v=9', { name: 'noki-engine' });
   } catch (err) {
     loaderError('Worker не запустился. Открой сайт по http(s), а не через file://.');
     return;

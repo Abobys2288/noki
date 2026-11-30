@@ -26,8 +26,8 @@ window.NOKI_CONFIG = {
   cache: {
     dbName: "noki-local",
     dbVersion: 1,
-    shellCache: "noki-shell-v8",
-    assetCache: "noki-assets-v8",
+    shellCache: "noki-shell-v9",
+    assetCache: "noki-assets-v9",
   },
 
   donation: {

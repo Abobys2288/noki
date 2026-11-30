@@ -28,4 +28,4 @@ WASM-воркер не запускается через `file://` — нуже�
 - Список чатов хранится локально (`noki.chats.v1`), открывается кнопкой ☰ в шапке.
 - Кнопка «Отправить последние чаты» в списке чатов выгружает их JSONL-файлом на Google Диск через Apps Script.
 
-Скрипт вебхука лежит в `scripts/google_apps_script.gs`: like/dislike пишутся в Google Sheets, `chat_export` — в папку `Noki Chats` на Google Диске.
+Скрипт вебхука лежит в `scripts/google_apps_script.gs`: like/dislike пишутся в Google Sheets, `chat_export` — в папку `Noki Chats` на Google Диске. Перед первым использованием запусти в Apps Script функцию `authorize()` и разреши доступ к Диску.
