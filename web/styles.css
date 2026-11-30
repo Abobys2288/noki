@@ -512,8 +512,8 @@ code {
   height: 29px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  opacity: 0.76;
+  background: rgba(255, 255, 255, 0.045);
+  opacity: 0.84;
   font-size: 13.5px;
   line-height: 1;
   transition: opacity 140ms ease, background 140ms ease, border-color 140ms ease, transform 120ms ease;
@@ -568,8 +568,12 @@ code {
   color: var(--text);
   font-size: 16px;
   line-height: 1.38;
+  overflow-y: hidden;
+  scrollbar-width: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
+
+.composer textarea::-webkit-scrollbar { display: none; }
 
 .composer textarea::placeholder { color: var(--muted-2); }
 

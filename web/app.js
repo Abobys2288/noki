@@ -9,7 +9,7 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const PARAMS_KEY = 'noki.params.v1';
 const FEEDBACK_KEY = 'noki.feedback.v1';
 
-const FIX_TAG_TOKENS = [
+const KAO_TOKENS = [
   'o///o', 'O///O', 'о///о', 'О///О', '>///<', '>_<', '>.<', '-_-', '-__-',
   ':3', ':з', ':p', ':P', ':р', 'T_T', '^_^', ':D', ':)', ';)', '>_>', '<_<',
   '0_0', 'O_o',
@@ -17,7 +17,7 @@ const FIX_TAG_TOKENS = [
 
 const KAO_RE = new RegExp(
   '(' +
-    FIX_TAG_TOKENS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    KAO_TOKENS.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
       .sort((a, b) => b.length - a.length)
       .join('|') +
     ')',
@@ -58,6 +58,7 @@ const state = {
   ignoreGenEnd: false,
   feedback: { sft: [], dpo: [] },
   maxCtx: 512,
+  ctxUsed: 1,
   loadingMinimized: false,
 };
 
@@ -175,13 +176,57 @@ function presetMatching(params) {
   return null;
 }
 
-function generationParams() {
+function clampNumber(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function countUserTurns() {
+  return state.messages.filter(
+    (m) => m.role === 'user' && !m.greeting && !m.error && !m.pending && !m.aborted && m.text?.trim()
+  ).length;
+}
+
+/*
+ * Температура подстраивается под длину диалога:
+ * короткий — чуть живее, длинный — чуть стабильнее.
+ * Возвращает эффективные параметры и режим для подсказки в настройках.
+ */
+function adaptiveParams(base = state.params) {
+  const cfg = CFG.adaptiveTemperature || {};
+  const turns = countUserTurns();
+  const ctxRatio = state.maxCtx > 0 ? (state.ctxUsed || 1) / state.maxCtx : 0;
+  const veryLong = turns >= (cfg.veryLongTurns ?? 12) || ctxRatio >= 0.85;
+  const long = !veryLong && (turns >= (cfg.longTurns ?? 7) || ctxRatio >= 0.7);
+  const short = !long && !veryLong && turns <= (cfg.shortTurns ?? 2);
+
+  let temperature = base.temperature;
+  let topP = base.top_p;
+  if (short) {
+    temperature += cfg.shortBoost ?? 0.04;
+    topP += cfg.shortTopPBoost ?? 0.02;
+  } else if (veryLong) {
+    temperature -= cfg.veryLongDrop ?? 0.09;
+    topP -= cfg.veryLongTopPDrop ?? 0.04;
+  } else if (long) {
+    temperature -= cfg.longDrop ?? 0.06;
+    topP -= cfg.longTopPDrop ?? 0.02;
+  }
+
+  const regime = short ? 'short' : veryLong ? 'veryLong' : long ? 'long' : 'normal';
   return {
-    temperature: +state.params.temperature.toFixed(3),
-    top_p: +state.params.top_p.toFixed(3),
-    repetition_penalty: +state.params.repetition_penalty.toFixed(3),
-    max_new_tokens: state.params.max_new_tokens,
+    regime,
+    turns,
+    params: {
+      temperature: +clampNumber(temperature, cfg.minTemperature ?? 0.32, 1.2).toFixed(3),
+      top_p: +clampNumber(topP, 0.5, 1).toFixed(3),
+      repetition_penalty: +base.repetition_penalty.toFixed(3),
+      max_new_tokens: base.max_new_tokens,
+    },
   };
+}
+
+function generationParams() {
+  return adaptiveParams(state.params).params;
 }
 
 /* ------------------------------------------------------------------ */
@@ -280,8 +325,8 @@ async function sendToWebhook(kind, rec) {
   try {
     const res = await fetch(url, {
       method: 'POST',
-      keepalive: true,
-      headers: { 'Content-Type': 'application/json' },
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         source: 'noki-web',
         kind,
@@ -398,7 +443,7 @@ function fillBubble(bubble, text, pending) {
   const parts = String(text || '').split(KAO_RE);
   for (const part of parts) {
     if (!part) continue;
-    if (FIX_TAG_TOKENS.some((t) => t.toLowerCase() === part.toLowerCase())) {
+    if (KAO_TOKENS.some((t) => t.toLowerCase() === part.toLowerCase())) {
       const span = document.createElement('span');
       span.className = 'kao';
       span.textContent = part;
@@ -525,6 +570,7 @@ function updateTps(value) {
 function updateCtx(used, max) {
   const total = Number(max) || state.maxCtx || 512;
   const current = Number(used) || 1;
+  state.ctxUsed = current;
   if (els.settingsCtx) els.settingsCtx.textContent = `${current} / ${total}`;
   if (els.settingsCtxBar) {
     const pct = Math.max(0, Math.min(100, (current / total) * 100));
@@ -598,6 +644,19 @@ function syncSettingsUI() {
   $$('.preset-btn', els.presetGrid || document).forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.preset === state.preset);
   });
+
+  if (els.adaptiveHint) {
+    const adapted = adaptiveParams(p);
+    const mode = {
+      short: 'короткий диалог — живее',
+      normal: 'средний диалог — базовый режим',
+      long: 'длинный диалог — стабильнее',
+      veryLong: 'очень длинный диалог — меньше импровизации',
+    }[adapted.regime];
+    els.adaptiveHint.textContent =
+      `Сейчас: t ${adapted.params.temperature.toFixed(2)} · top-p ` +
+      `${adapted.params.top_p.toFixed(2)} — ${mode}.`;
+  }
 }
 
 function bindSliders() {
@@ -746,7 +805,7 @@ function bootWorker() {
 
   let worker;
   try {
-    worker = new Worker('./worker.js?v=4', { name: 'noki-engine' });
+    worker = new Worker('./worker.js?v=6', { name: 'noki-engine' });
   } catch (err) {
     loaderError('Worker не запустился. Открой сайт по http(s), а не через file://.');
     return;
@@ -976,8 +1035,12 @@ function resetChat() {
 
 function resizeComposer() {
   if (!els.chatInput) return;
-  els.chatInput.style.height = 'auto';
-  els.chatInput.style.height = Math.min(120, els.chatInput.scrollHeight) + 'px';
+  const el = els.chatInput;
+  el.style.height = 'auto';
+  const full = el.scrollHeight;
+  el.style.height = Math.min(120, full) + 'px';
+  el.style.overflowY = full > 120 ? 'auto' : 'hidden';
+  el.style.scrollbarWidth = full > 120 ? 'thin' : 'none';
 }
 
 /* ------------------------------------------------------------------ */
@@ -1047,6 +1110,7 @@ function cacheElements() {
     tempOut: $('#tempOut'),
     topPOut: $('#topPOut'),
     repOut: $('#repOut'),
+    adaptiveHint: $('#adaptiveHint'),
     settingsCtx: $('#settingsCtx'),
     settingsCtxBar: $('#settingsCtxBar'),
     resetChat: $('#resetChat'),

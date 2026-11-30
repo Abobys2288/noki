@@ -26,8 +26,8 @@ window.NOKI_CONFIG = {
   cache: {
     dbName: "noki-local",
     dbVersion: 1,
-    shellCache: "noki-shell-v4",
-    assetCache: "noki-assets-v4",
+    shellCache: "noki-shell-v6",
+    assetCache: "noki-assets-v6",
   },
 
   donation: {
@@ -36,22 +36,27 @@ window.NOKI_CONFIG = {
     caption: "Кофе для автора и чулки для Ноки — на GPU и токены для обучения v4",
   },
 
-  /*
-   * Куда тихо отправлять каждый 👍/👎.
-   * Пустая строка = оценки остаются только в браузере.
-   *
-   * POST JSON:
-   * {
-   *   source: "noki-web",
-   *   kind: "like" | "dislike",
-   *   model: "v3_1-2026-11",
-   *   createdAt: "2026-...",
-   *   record: { ...SFT-диалог... } | { ...DPO-заготовка... }
-   * }
-   */
-  webhookUrl: "",
+  webhookUrl: "https://script.google.com/macros/s/AKfycbxo5YcOXVaX2vBhJjmzR-F4c7Ak73PuYgsq5nw7G--TfB8jGOB5zsrWe1ZEGKik8OXiJA/exec",
 
   defaultPreset: "canon",
+
+  /*
+   * Адаптивная температура: короткие диалоги отвечают чуть живее,
+   * длинные — стабильнее, чтобы 53M-модель не уходила в бред.
+   */
+  adaptiveTemperature: {
+    shortTurns: 2,
+    longTurns: 7,
+    veryLongTurns: 12,
+    shortBoost: 0.04,
+    shortTopPBoost: 0.02,
+    longDrop: 0.06,
+    longTopPDrop: 0.02,
+    veryLongDrop: 0.09,
+    veryLongTopPDrop: 0.04,
+    minTemperature: 0.32,
+  },
+
   presets: {
     canon: {
       label: "Канон",

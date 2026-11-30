@@ -2,7 +2,7 @@
 
 'use strict';
 
-const VERSION = 'v4';
+const VERSION = 'v6';
 const SHELL_CACHE = 'noki-shell-' + VERSION;
 const ASSET_CACHE = 'noki-assets-' + VERSION;
 
@@ -10,13 +10,13 @@ const SHELL = [
   './',
   './index.html',
   './styles.css',
-  './styles.css?v=4',
+  './styles.css?v=6',
   './app.js',
-  './app.js?v=4',
+  './app.js?v=6',
   './worker.js',
-  './worker.js?v=4',
+  './worker.js?v=6',
   './config.js',
-  './config.js?v=4',
+  './config.js?v=6',
   './manifest.webmanifest',
   './assets/icon.svg',
   './wasm/noki.js',
