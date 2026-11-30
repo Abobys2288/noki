@@ -46,4 +46,4 @@ android/Configure
 __pycache__/
 *.py[cod]
 _tmp_*
-.playwright-mcp/
+.playwright-mcp/web/README.md 
