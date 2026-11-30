@@ -26,8 +26,8 @@ window.NOKI_CONFIG = {
   cache: {
     dbName: "noki-local",
     dbVersion: 1,
-    shellCache: "noki-shell-v6",
-    assetCache: "noki-assets-v6",
+    shellCache: "noki-shell-v7",
+    assetCache: "noki-assets-v7",
   },
 
   donation: {
@@ -37,6 +37,11 @@ window.NOKI_CONFIG = {
   },
 
   webhookUrl: "https://script.google.com/macros/s/AKfycbxo5YcOXVaX2vBhJjmzR-F4c7Ak73PuYgsq5nw7G--TfB8jGOB5zsrWe1ZEGKik8OXiJA/exec",
+
+  /* Сколько последних чатов отправлять по кнопке в список чатов */
+  chatExport: {
+    maxChats: 20,
+  },
 
   defaultPreset: "canon",
 

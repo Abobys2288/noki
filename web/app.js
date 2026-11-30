@@ -8,6 +8,9 @@ const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const PARAMS_KEY = 'noki.params.v1';
 const FEEDBACK_KEY = 'noki.feedback.v1';
+const CHATS_KEY = 'noki.chats.v1';
+const ACTIVE_CHAT_KEY = 'noki.activeChat.v1';
+const CHAT_EXPORT_KEY = 'noki.chatExport.v1';
 
 const KAO_TOKENS = [
   'o///o', 'O///O', 'о///о', 'О///О', '>///<', '>_<', '>.<', '-_-', '-__-',
@@ -57,6 +60,11 @@ const state = {
   pinned: true,
   ignoreGenEnd: false,
   feedback: { sft: [], dpo: [] },
+  feedbackFlushing: false,
+  chats: [],
+  activeChatId: null,
+  chatExporting: false,
+  storageWarned: false,
   maxCtx: 512,
   ctxUsed: 1,
   loadingMinimized: false,
@@ -111,6 +119,38 @@ function writeJson(key, value) {
     console.warn('[noki] localStorage', err);
     return false;
   }
+}
+
+function readText(key) {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function writeText(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (err) {
+    console.warn('[noki] localStorage', err);
+    return false;
+  }
+}
+
+function oneLine(text, limit) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  return clean.length > limit ? clean.slice(0, limit - 1) + '…' : clean;
+}
+
+function formatChatTime(ts) {
+  const date = new Date(Number(ts) || Date.now());
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+  return date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
 }
 
 function downloadJsonl(name, records) {
@@ -283,14 +323,12 @@ function buildDpoMessages(msgId) {
   return merged.length ? merged : null;
 }
 
-function buildSftTurns(msgId) {
-  const idx = state.messages.findIndex((m) => m.id === msgId);
-  if (idx < 0) return null;
-  const list = usableMessages(idx + 1);
+function turnsFromMessages(list) {
   const turns = [];
   let userBuf = [];
 
   for (const m of list) {
+    if (m.greeting || m.error || m.pending || m.aborted || !m.text || !m.text.trim()) continue;
     if (m.role === 'user') {
       userBuf.push(m.text.trim());
       continue;
@@ -305,8 +343,14 @@ function buildSftTurns(msgId) {
     }
   }
 
-  const clean = turns.filter((t) => t.user && t.bot);
-  return clean.length ? { turns: clean } : null;
+  return turns.filter((t) => t.user && t.bot);
+}
+
+function buildSftTurns(msgId) {
+  const idx = state.messages.findIndex((m) => m.id === msgId);
+  if (idx < 0) return null;
+  const turns = turnsFromMessages(usableMessages(idx + 1));
+  return turns.length ? { turns } : null;
 }
 
 function removeRecordById(id) {
@@ -319,9 +363,9 @@ function findMessage(id) {
   return state.messages.find((m) => m.id === id) || null;
 }
 
-async function sendToWebhook(kind, rec) {
+async function postWebhook(kind, record) {
   const url = (CFG.webhookUrl || '').trim();
-  if (!url) return;
+  if (!url) return false;
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -332,18 +376,70 @@ async function sendToWebhook(kind, rec) {
         kind,
         model: CFG.model.version,
         createdAt: new Date().toISOString(),
-        record: rec.data,
+        record,
       }),
     });
-    if (res.ok) {
-      rec.sent = true;
-      rec.sentAt = new Date().toISOString();
-      saveFeedback();
-      updateInfoUI();
-    }
+    return res.ok;
   } catch (err) {
-    // Тихая автоотправка: запись остаётся локально и попадёт в JSONL.
     console.warn('[noki] webhook', err);
+    return false;
+  }
+}
+
+async function sendToWebhook(kind, rec) {
+  const ok = await postWebhook(kind, rec.data);
+  if (ok) {
+    rec.sent = true;
+    rec.sentAt = new Date().toISOString();
+    saveFeedback();
+    updateInfoUI();
+  }
+  return ok;
+}
+
+function pendingFeedback() {
+  return [
+    ...state.feedback.sft.filter((r) => !r.sent).map((rec) => ({ kind: 'like', rec })),
+    ...state.feedback.dpo.filter((r) => !r.sent).map((rec) => ({ kind: 'dislike', rec })),
+  ];
+}
+
+async function flushFeedback(manual = false) {
+  const url = (CFG.webhookUrl || '').trim();
+  if (!url) {
+    if (manual) toast('Вебхук не настроен — оценки останутся в браузере.', true, 4200);
+    return;
+  }
+  if (state.feedbackFlushing) return;
+
+  const pending = pendingFeedback();
+  if (!pending.length) {
+    if (manual) toast('Все оценки уже отправлены.', false, 2200);
+    return;
+  }
+
+  state.feedbackFlushing = true;
+  updateInfoUI();
+  let sent = 0;
+  for (const item of pending) {
+    const ok = await postWebhook(item.kind, item.rec.data);
+    if (!ok) continue;
+    item.rec.sent = true;
+    item.rec.sentAt = new Date().toISOString();
+    sent += 1;
+    saveFeedback();
+  }
+  state.feedbackFlushing = false;
+  saveFeedback();
+  updateInfoUI();
+
+  if (manual || sent) {
+    const left = pending.length - sent;
+    toast(
+      left ? `Отправлено ${sent} из ${pending.length}, остальное попробую позже.` : `Оценки отправлены: ${sent}.`,
+      left > 0,
+      left > 0 ? 4500 : 2400
+    );
   }
 }
 
@@ -389,6 +485,7 @@ function reactTo(msgId, reaction) {
   msg.recordId = rec.id;
 
   saveFeedback();
+  persistActiveChat();
   renderAllMessages();
   updateInfoUI();
   toast('Спасибо, учту при обучении!');
@@ -561,6 +658,380 @@ function scrollToBottom(force) {
   if (force || state.pinned) els.chatLog.scrollTop = els.chatLog.scrollHeight;
 }
 
+/* ------------------------------------------------------------------ */
+/* Локальные чаты                                                      */
+/* ------------------------------------------------------------------ */
+
+function greetingMessage() {
+  return {
+    id: uid('msg'),
+    role: 'assistant',
+    greeting: true,
+    text: CFG.greeting,
+    createdAt: Date.now(),
+  };
+}
+
+function makeChat() {
+  const now = Date.now();
+  return {
+    id: uid('chat'),
+    title: 'Новый чат',
+    createdAt: now,
+    updatedAt: now,
+    messages: [greetingMessage()],
+  };
+}
+
+function chatHasContent(chat) {
+  return chat.messages.some(
+    (m) => m.role === 'user' && !m.pending && !m.error && m.text && m.text.trim()
+  );
+}
+
+function chatTitleFrom(chat) {
+  const first = chat.messages.find(
+    (m) => m.role === 'user' && !m.pending && !m.error && m.text && m.text.trim()
+  );
+  return first ? oneLine(first.text, 48) : 'Новый чат';
+}
+
+function sanitizeChatMessages(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((m) => m && typeof m === 'object' && m.id && (m.role === 'user' || m.role === 'assistant'))
+    .filter((m) => m.greeting || m.role === 'user' || (m.text && String(m.text).trim()))
+    .map((m) => {
+      const out = { ...m, text: String(m.text || '') };
+      if (out.pending) {
+        out.pending = false;
+        out.aborted = true;
+      }
+      return out;
+    });
+}
+
+function normalizeStoredChat(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const messages = sanitizeChatMessages(raw.messages);
+  const createdAt = Number(raw.createdAt) || Date.now();
+  const updatedAt = Number(raw.updatedAt) || createdAt;
+  const chat = {
+    id: String(raw.id),
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : '',
+    createdAt,
+    updatedAt,
+    messages,
+  };
+  chat.title = chat.title || chatTitleFrom(chat);
+  return chat;
+}
+
+function loadChatStore() {
+  const raw = readJson(CHATS_KEY, []);
+  state.chats = Array.isArray(raw) ? raw.map(normalizeStoredChat).filter(Boolean) : [];
+  if (!state.chats.length) state.chats.push(makeChat());
+
+  const remembered = readText(ACTIVE_CHAT_KEY);
+  let chat = state.chats.find((c) => c.id === remembered);
+  if (!chat) {
+    chat = [...state.chats].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  }
+  state.activeChatId = chat.id;
+  state.messages = chat.messages;
+}
+
+function saveChatStore() {
+  const ok = writeJson(CHATS_KEY, state.chats);
+  writeText(ACTIVE_CHAT_KEY, state.activeChatId || '');
+  if (!ok && !state.storageWarned) {
+    state.storageWarned = true;
+    toast('Не удалось сохранить чаты: хранилище браузера переполнено.', true, 4800);
+  } else if (ok) {
+    state.storageWarned = false;
+  }
+  return ok;
+}
+
+function getActiveChat() {
+  return state.chats.find((c) => c.id === state.activeChatId) || null;
+}
+
+function persistActiveChat() {
+  const chat = getActiveChat();
+  if (!chat) return;
+  chat.messages = state.messages;
+  chat.title = chatTitleFrom(chat);
+  chat.updatedAt = Date.now();
+  saveChatStore();
+  renderChatList();
+}
+
+function renderChatList() {
+  if (!els.chatList) return;
+  const sorted = [...state.chats].sort((a, b) => b.updatedAt - a.updatedAt);
+  if (els.chatCount) els.chatCount.textContent = String(sorted.length);
+
+  const frag = document.createDocumentFragment();
+  for (const chat of sorted) {
+    const item = document.createElement('div');
+    item.className = 'chat-item' + (chat.id === state.activeChatId ? ' is-active' : '');
+
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'chat-item-main';
+    pick.dataset.chatId = chat.id;
+    pick.setAttribute('aria-label', `Открыть чат: ${chat.title}`);
+    if (chat.id === state.activeChatId) pick.setAttribute('aria-current', 'true');
+
+    const title = document.createElement('span');
+    title.className = 'chat-item-title';
+    title.textContent = chat.title;
+
+    const meta = document.createElement('span');
+    meta.className = 'chat-item-meta';
+    const last = [...chat.messages]
+      .reverse()
+      .find((m) => !m.greeting && !m.pending && m.text && m.text.trim());
+    const preview = last ? oneLine(last.text, 46) : 'пустой диалог';
+    meta.textContent = `${formatChatTime(chat.updatedAt)} · ${preview}`;
+
+    pick.append(title, meta);
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'chat-item-del';
+    del.dataset.deleteChat = chat.id;
+    del.title = 'Удалить чат';
+    del.setAttribute('aria-label', `Удалить чат: ${chat.title}`);
+    del.textContent = '×';
+
+    item.append(pick, del);
+    frag.appendChild(item);
+  }
+
+  els.chatList.replaceChildren(frag);
+  updateExportUI();
+}
+
+function setSidebar(open) {
+  if (!els.app) return;
+  els.app.classList.toggle('sidebar-open', !!open);
+  if (els.chatListBtn) els.chatListBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (els.chatSidebar) els.chatSidebar.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if (els.sidebarScrim) els.sidebarScrim.hidden = !open;
+  if (open) {
+    renderChatList();
+    requestAnimationFrame(() => {
+      const active = els.chatList?.querySelector('.chat-item.is-active');
+      active?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+}
+
+function dropStreamingMessage() {
+  const msg = state.streaming;
+  state.streaming = null;
+  if (!msg) return;
+  const idx = state.messages.indexOf(msg);
+  if (idx >= 0) state.messages.splice(idx, 1);
+}
+
+function resetWorkerContext(ignoreOldGeneration) {
+  state.ignoreGenEnd = !!ignoreOldGeneration;
+  state.worker?.postMessage({ type: 'stop' });
+  state.worker?.postMessage({ type: 'reset' });
+}
+
+function switchChat(id) {
+  if (!id) return;
+  if (id === state.activeChatId) {
+    setSidebar(false);
+    return;
+  }
+  const target = state.chats.find((c) => c.id === id);
+  if (!target) return;
+
+  const wasBusy = state.busy;
+  dropStreamingMessage();
+  persistActiveChat();
+
+  state.activeChatId = target.id;
+  state.messages = target.messages;
+  addGreetingIfNeeded();
+  saveChatStore();
+
+  resetWorkerContext(wasBusy);
+  if (!wasBusy) state.busy = false;
+  updateBusyUI();
+  updateTps(0);
+  updateCtx(1, state.maxCtx);
+  state.pinned = true;
+  renderAllMessages();
+  moodFromLatest();
+  scrollToBottom(true);
+  renderChatList();
+  setSidebar(false);
+}
+
+function startNewChat() {
+  const current = getActiveChat();
+  if (current && !chatHasContent(current)) {
+    setSidebar(false);
+    const settings = $('#settingsModal');
+    if (settings?.open) closeModal(settings);
+    return;
+  }
+
+  const wasBusy = state.busy;
+  dropStreamingMessage();
+  persistActiveChat();
+
+  const chat = makeChat();
+  state.chats.push(chat);
+  state.activeChatId = chat.id;
+  state.messages = chat.messages;
+  saveChatStore();
+
+  resetWorkerContext(wasBusy);
+  if (!wasBusy) state.busy = false;
+  updateBusyUI();
+  updateTps(0);
+  updateCtx(1, state.maxCtx);
+  state.pinned = true;
+  renderAllMessages();
+  moodFromLatest();
+  scrollToBottom(true);
+  renderChatList();
+  setSidebar(false);
+
+  const settings = $('#settingsModal');
+  if (settings?.open) closeModal(settings);
+  toast('Новый чат. Ноки всё забыл.', false, 2200);
+}
+
+function deleteChat(id) {
+  const idx = state.chats.findIndex((c) => c.id === id);
+  if (idx < 0) return;
+  const wasActive = id === state.activeChatId;
+  const wasBusy = wasActive && state.busy;
+
+  if (wasActive) dropStreamingMessage();
+  state.chats.splice(idx, 1);
+  if (!state.chats.length) state.chats.push(makeChat());
+
+  if (wasActive) {
+    const next = [...state.chats].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    state.activeChatId = next.id;
+    state.messages = next.messages;
+    addGreetingIfNeeded();
+    resetWorkerContext(wasBusy);
+    if (!wasBusy) state.busy = false;
+    updateBusyUI();
+    updateTps(0);
+    updateCtx(1, state.maxCtx);
+    state.pinned = true;
+    renderAllMessages();
+    moodFromLatest();
+    scrollToBottom(true);
+  }
+
+  saveChatStore();
+  renderChatList();
+  toast('Чат удалён.', false, 1800);
+}
+
+function chatToExport(chat) {
+  const turns = turnsFromMessages(chat.messages);
+  if (!turns.length) return null;
+  const messages = chat.messages
+    .filter((m) => !m.greeting && !m.error && !m.pending && !m.aborted && m.text && m.text.trim())
+    .map((m) => ({
+      role: m.role,
+      text: m.text.trim(),
+      ...(m.reaction ? { reaction: m.reaction } : {}),
+    }));
+  return {
+    id: chat.id,
+    title: chat.title,
+    createdAt: new Date(chat.createdAt).toISOString(),
+    updatedAt: new Date(chat.updatedAt).toISOString(),
+    turns,
+    messages,
+  };
+}
+
+function exportableChats() {
+  return [...state.chats]
+    .filter(chatHasContent)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+function updateExportUI() {
+  if (!els.exportChatsBtn) return;
+  const hasUrl = Boolean((CFG.webhookUrl || '').trim());
+  const limit = CFG.chatExport?.maxChats ?? 20;
+  const count = Math.min(exportableChats().length, limit);
+  els.exportChatsBtn.disabled = !hasUrl || state.chatExporting || count === 0;
+  els.exportChatsBtn.textContent = state.chatExporting
+    ? 'Отправляю чаты…'
+    : count
+      ? `Отправить последние ${count}`
+      : 'Нет чатов для отправки';
+
+  if (els.exportStatus) {
+    const last = readJson(CHAT_EXPORT_KEY, null);
+    if (!hasUrl) {
+      els.exportStatus.textContent = 'Вебхук не настроен.';
+    } else if (last?.at) {
+      const when = new Date(last.at).toLocaleString('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      els.exportStatus.textContent = `Последняя отправка: ${when} · ${last.count} шт.`;
+    } else {
+      els.exportStatus.textContent = 'Уйдут на Google Диск.';
+    }
+  }
+}
+
+async function exportRecentChats() {
+  if (state.chatExporting) return;
+  if (!(CFG.webhookUrl || '').trim()) {
+    toast('Вебхук не настроен — чаты останутся только в браузере.', true, 4200);
+    return;
+  }
+
+  persistActiveChat();
+  const limit = CFG.chatExport?.maxChats ?? 20;
+  const chats = exportableChats().slice(0, limit).map(chatToExport).filter(Boolean);
+  if (!chats.length) {
+    toast('Пока нет чатов для отправки.', true);
+    return;
+  }
+
+  state.chatExporting = true;
+  updateExportUI();
+  const ok = await postWebhook('chat_export', {
+    exportedAt: new Date().toISOString(),
+    count: chats.length,
+    chats,
+  });
+  state.chatExporting = false;
+
+  if (ok) {
+    const at = new Date().toISOString();
+    writeJson(CHAT_EXPORT_KEY, { at, count: chats.length });
+    updateExportUI();
+    toast(`Отправил ${chats.length} чат(ов) на Google Диск.`, false, 3200);
+  } else {
+    updateExportUI();
+    toast('Не получилось отправить чаты. Проверь вебхук и попробуй ещё раз.', true, 4800);
+  }
+}
+
 function updateTps(value) {
   if (!els.tpsValue) return;
   const n = Number(value);
@@ -586,17 +1057,28 @@ function updateInfoUI() {
   if (els.downloadSft) els.downloadSft.disabled = state.feedback.sft.length === 0;
   if (els.downloadDpo) els.downloadDpo.disabled = state.feedback.dpo.length === 0;
 
+  const url = (CFG.webhookUrl || '').trim();
+  const all = [...state.feedback.sft, ...state.feedback.dpo];
+  const pending = pendingFeedback().length;
+  if (els.uploadFeedback) {
+    els.uploadFeedback.disabled = !url || state.feedbackFlushing || pending === 0;
+    els.uploadFeedback.textContent = state.feedbackFlushing
+      ? 'Отправляю оценки…'
+      : pending
+        ? `Отправить оценки (${pending})`
+        : 'Оценки отправлены';
+  }
+
   if (els.webhookStatus) {
-    const url = (CFG.webhookUrl || '').trim();
     if (!url) {
       els.webhookStatus.textContent =
         'Вебхук не задан — все оценки хранятся только в этом браузере.';
       els.webhookStatus.classList.remove('is-on');
     } else {
-      const all = [...state.feedback.sft, ...state.feedback.dpo];
       const sent = all.filter((r) => r.sent).length;
       els.webhookStatus.textContent = all.length
-        ? `Автоотправка включена · уже улетело ${sent} из ${all.length}`
+        ? `Автоотправка включена · улетело ${sent} из ${all.length}` +
+          (pending ? ` · ждут отправки ${pending}` : '')
         : 'Автоотправка включена · ждём первую оценку';
       els.webhookStatus.classList.add('is-on');
     }
@@ -805,7 +1287,7 @@ function bootWorker() {
 
   let worker;
   try {
-    worker = new Worker('./worker.js?v=6', { name: 'noki-engine' });
+    worker = new Worker('./worker.js?v=7', { name: 'noki-engine' });
   } catch (err) {
     loaderError('Worker не запустился. Открой сайт по http(s), а не через file://.');
     return;
@@ -918,12 +1400,7 @@ function updateBusyUI() {
 
 function addGreetingIfNeeded() {
   if (state.messages.some((m) => m.greeting)) return;
-  state.messages.unshift({
-    id: uid('msg'),
-    role: 'assistant',
-    greeting: true,
-    text: CFG.greeting,
-  });
+  state.messages.unshift(greetingMessage());
   renderAllMessages();
 }
 
@@ -958,6 +1435,7 @@ function submitMessage() {
 
   els.chatInput.value = '';
   resizeComposer();
+  persistActiveChat();
   renderAllMessages();
   updateStreamingBubble();
   updateBusyUI();
@@ -1003,6 +1481,7 @@ function finishGeneration(data) {
   updateCtx(data?.ctx, data?.ctxMax || state.maxCtx);
   if (data?.trimmed) toast('Память переполнилась — старые ходы забыты.', false, 3200);
 
+  persistActiveChat();
   renderAllMessages();
   moodFromLatest();
   setTimeout(() => els.chatInput?.focus({ preventScroll: true }), 40);
@@ -1013,24 +1492,7 @@ function resetChat() {
     toast('Ноки ещё загружается.', true);
     return;
   }
-  const wasBusy = state.busy;
-  state.ignoreGenEnd = wasBusy;
-  state.busy = false;
-  state.streaming = null;
-  updateBusyUI();
-
-  state.messages = [];
-  state.worker?.postMessage({ type: 'reset' });
-  addGreetingIfNeeded();
-  moodFromLatest();
-  updateTps(0);
-  updateCtx(1, state.maxCtx);
-  state.pinned = true;
-  scrollToBottom(true);
-  toast('Диалог очищен. Ноки снова всё забыл.', false, 2200);
-
-  const settings = $('#settingsModal');
-  if (settings?.open) closeModal(settings);
+  startNewChat();
 }
 
 function resizeComposer() {
@@ -1084,11 +1546,21 @@ function setupViewport() {
 
 function cacheElements() {
   Object.assign(els, {
+    app: $('#app'),
     botName: $('#botName'),
     spriteWrap: $('#spriteWrap'),
     tpsValue: $('#tpsValue'),
     settingsBtn: $('#settingsBtn'),
     infoBtn: $('#infoBtn'),
+    chatListBtn: $('#chatListBtn'),
+    chatSidebar: $('#chatSidebar'),
+    sidebarClose: $('#sidebarClose'),
+    sidebarScrim: $('#sidebarScrim'),
+    newChatBtn: $('#newChatBtn'),
+    chatList: $('#chatList'),
+    chatCount: $('#chatCount'),
+    exportChatsBtn: $('#exportChatsBtn'),
+    exportStatus: $('#exportStatus'),
     donateLink: $('#donateLink'),
     donateLabel: $('#donateLabel'),
     donateCaption: $('#donateCaption'),
@@ -1118,6 +1590,7 @@ function cacheElements() {
     dislikeCount: $('#dislikeCount'),
     downloadSft: $('#downloadSft'),
     downloadDpo: $('#downloadDpo'),
+    uploadFeedback: $('#uploadFeedback'),
     webhookStatus: $('#webhookStatus'),
     infoSize: $('#infoSize'),
     infoDonate: $('#infoDonate'),
@@ -1149,6 +1622,28 @@ function bindEvents() {
     reactTo(btn.dataset.id, btn.dataset.action);
   });
 
+  els.chatListBtn?.addEventListener('click', () => setSidebar(!els.app?.classList.contains('sidebar-open')));
+  els.sidebarClose?.addEventListener('click', () => setSidebar(false));
+  els.sidebarScrim?.addEventListener('click', () => setSidebar(false));
+  els.newChatBtn?.addEventListener('click', startNewChat);
+  els.exportChatsBtn?.addEventListener('click', exportRecentChats);
+
+  els.chatList?.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-delete-chat]');
+    if (del) {
+      deleteChat(del.dataset.deleteChat);
+      return;
+    }
+    const pick = e.target.closest('[data-chat-id]');
+    if (pick) switchChat(pick.dataset.chatId);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.app?.classList.contains('sidebar-open')) {
+      setSidebar(false);
+    }
+  });
+
   els.resetChat.addEventListener('click', resetChat);
   els.downloadSft.addEventListener('click', () =>
     downloadJsonl('sft_likes.jsonl', state.feedback.sft)
@@ -1156,6 +1651,7 @@ function bindEvents() {
   els.downloadDpo.addEventListener('click', () =>
     downloadJsonl('dpo_dislikes.jsonl', state.feedback.dpo)
   );
+  els.uploadFeedback?.addEventListener('click', () => flushFeedback(true));
   els.loadRetry.addEventListener('click', bootWorker);
   els.loadSkip.addEventListener('click', () => {
     state.loadingMinimized = true;
@@ -1168,6 +1664,7 @@ function bindEvents() {
 
   window.addEventListener('online', () => {
     if (state.ready) toast('Сеть вернулась. Ноки всё равно работает локально.');
+    flushFeedback();
   });
   window.addEventListener('offline', () => {
     if (state.ready) toast('Офлайн. Модель уже в телефоне — можно писать.');
@@ -1192,6 +1689,7 @@ function init() {
   cacheElements();
   state.params = loadParams();
   state.feedback = loadFeedback();
+  loadChatStore();
 
   applyConfigToUI();
   buildPresets();
@@ -1200,13 +1698,18 @@ function init() {
   updateCtx(1, 512);
   updateTps(0);
   addGreetingIfNeeded();
+  saveChatStore();
+  renderChatList();
+  updateExportUI();
   moodFromLatest();
   bindEvents();
+  setSidebar(false);
   setupViewport();
   updateReadyUI();
   updateBusyUI();
   bootWorker();
   registerServiceWorker();
+  setTimeout(() => flushFeedback(false), 1400);
 }
 
 init();

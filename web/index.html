@@ -9,11 +9,16 @@
   <title>Ноки — нейросеть в браузере</title>
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <link rel="stylesheet" href="./styles.css?v=7">
 </head>
 <body>
   <main class="app" id="app">
     <header class="chat-head">
+      <button class="icon-btn chat-list-btn" id="chatListBtn" type="button" aria-label="Список чатов" title="Список чатов" aria-controls="chatSidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h10"/>
+        </svg>
+      </button>
       <div class="avatar" id="spriteWrap" data-mood="neutral" role="img" aria-label="Аватар Ноки">
         <svg class="noki-sprite" viewBox="0 0 48 48" aria-hidden="true">
           <g class="sprite-hood">
@@ -118,6 +123,23 @@
         </svg>
       </button>
     </form>
+
+    <aside class="chat-sidebar" id="chatSidebar" aria-label="Список чатов" aria-hidden="true">
+      <div class="sidebar-head">
+        <div>
+          <p class="eyebrow">Локально</p>
+          <h2>Чаты <span id="chatCount">0</span></h2>
+        </div>
+        <button class="modal-close" id="sidebarClose" type="button" aria-label="Закрыть список чатов">✕</button>
+      </div>
+      <button class="btn btn-primary sidebar-new" id="newChatBtn" type="button">+ Новый чат</button>
+      <div class="chat-list" id="chatList"></div>
+      <div class="sidebar-foot">
+        <button class="btn btn-ghost sidebar-export" id="exportChatsBtn" type="button">Отправить последние чаты</button>
+        <p class="sidebar-note" id="exportStatus">Уйдут на Google Диск.</p>
+      </div>
+    </aside>
+    <div class="sidebar-scrim" id="sidebarScrim" hidden></div>
   </main>
 
   <div class="loader" id="loader" role="status" aria-live="polite">
@@ -228,6 +250,7 @@
             <code>dpo_dislikes.jsonl</code>
           </button>
         </div>
+        <button class="btn btn-primary info-upload" id="uploadFeedback" type="button">Отправить оценки</button>
         <p class="webhook-state" id="webhookStatus">Оценки пока хранятся только в этом браузере.</p>
       </section>
 
@@ -244,7 +267,7 @@
 
   <noscript><div class="noscript">Для Ноки нужен JavaScript и WebAssembly. Всё считается локально в браузере.</div></noscript>
 
-  <script src="./config.js?v=6"></script>
-  <script src="./app.js?v=6"></script>
+  <script src="./config.js?v=7"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
