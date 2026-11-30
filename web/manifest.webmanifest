@@ -1,0 +1,20 @@
+{
+  "name": "Ноки — локальная нейросеть",
+  "short_name": "Ноки",
+  "description": "53M-нейросеть Ноки работает прямо в браузере: WASM, без серверов, без интернета после загрузки.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#040805",
+  "theme_color": "#07100c",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

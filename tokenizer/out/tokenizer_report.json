@@ -1,0 +1,17 @@
+{
+  "input": "data\\out\\dialogs_clean.jsonl",
+  "texts": 35258,
+  "chars": 1794766,
+  "vocab_size": 4096,
+  "merges": 3836,
+  "special_ids": {
+    "<|bos|>": 0,
+    "<|eos|>": 1,
+    "<|user|>": 2,
+    "<|bot|>": 3
+  },
+  "merged_token_avg_bytes": 11.69,
+  "checked_against_hf": 100,
+  "bpe_model": "tokenizer\\out\\bpe.model.json",
+  "hf_tokenizer": "tokenizer\\out\\hf_tokenizer.json"
+}

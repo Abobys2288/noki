@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Ноки — маленькая нейросеть на 53M параметров, которая работает прямо в браузере. Без серверов, без интернета после загрузки.">
+  <title>Ноки — нейросеть в браузере</title>
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css?v=4">
+</head>
+<body>
+  <main class="app" id="app">
+    <header class="chat-head">
+      <div class="avatar" id="spriteWrap" data-mood="neutral" role="img" aria-label="Аватар Ноки">
+        <svg class="noki-sprite" viewBox="0 0 48 48" aria-hidden="true">
+          <g class="sprite-hood">
+            <path d="M9 17V11l3-3 2-2h20l2 2 3 3v6h3v19l-4 8H10l-4-8V17z" fill="#1d2520"/>
+            <path d="M10 12 9 4l8 5zM38 12l1-8-8 5z" fill="#2a352c"/>
+            <path d="M12 11 11 6l5 4zM36 11l1-5-5 4z" fill="#c8f56d" opacity=".9"/>
+          </g>
+          <rect x="13" y="15" width="22" height="22" rx="2" fill="#d3e9be"/>
+          <path d="M13 15h22v5l-4-2-3-3-4 4-3-4-4 3-4 2z" fill="#8fbe62"/>
+          <g class="blush" opacity="0">
+            <rect x="14" y="27" width="5" height="2" fill="#ef98a7"/>
+            <rect x="29" y="27" width="5" height="2" fill="#ef98a7"/>
+          </g>
+          <g class="eyes eyes-open">
+            <rect x="17" y="22" width="4" height="5" rx="1" fill="#151f16"/>
+            <rect x="27" y="22" width="4" height="5" rx="1" fill="#151f16"/>
+            <rect x="18" y="22" width="1" height="1" fill="#f1fae6"/>
+            <rect x="28" y="22" width="1" height="1" fill="#f1fae6"/>
+          </g>
+          <g class="eyes eyes-happy" opacity="0">
+            <path d="M16 25l3-3 3 3" fill="none" stroke="#151f16" stroke-width="2"/>
+            <path d="M26 25l3-3 3 3" fill="none" stroke="#151f16" stroke-width="2"/>
+          </g>
+          <g class="eyes eyes-squint" opacity="0">
+            <path d="M16 21l4 3-4 3M32 21l-4 3 4 3" fill="none" stroke="#151f16" stroke-width="2"/>
+          </g>
+          <g class="eyes eyes-line" opacity="0">
+            <rect x="16" y="24" width="6" height="2" fill="#151f16"/>
+            <rect x="26" y="24" width="6" height="2" fill="#151f16"/>
+          </g>
+          <g class="eyes eyes-wink" opacity="0">
+            <rect x="17" y="22" width="4" height="5" rx="1" fill="#151f16"/>
+            <rect x="26" y="24" width="6" height="2" fill="#151f16"/>
+          </g>
+          <g class="mouth mouth-neutral">
+            <rect x="22" y="31" width="4" height="2" fill="#151f16"/>
+          </g>
+          <g class="mouth mouth-cat" opacity="0">
+            <path d="M20 30q2 3 4 0q2 3 4 0" fill="none" stroke="#151f16" stroke-width="2"/>
+          </g>
+          <g class="mouth mouth-o" opacity="0">
+            <rect x="22" y="30" width="4" height="4" rx="2" fill="#151f16"/>
+          </g>
+          <g class="mouth mouth-smile" opacity="0">
+            <path d="M20 30q4 4 8 0" fill="none" stroke="#151f16" stroke-width="2"/>
+          </g>
+          <g class="mouth mouth-pout" opacity="0">
+            <path d="M22 32q2-2 4 0" fill="none" stroke="#151f16" stroke-width="2"/>
+          </g>
+          <g class="mouth mouth-tongue" opacity="0">
+            <path d="M20 30q4 3 8 0" fill="none" stroke="#151f16" stroke-width="2"/>
+            <rect x="25" y="32" width="3" height="3" fill="#ef98a7"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="who">
+        <div class="name-row">
+          <h1 id="botName">Ноки</h1>
+          <span class="live-dot" aria-hidden="true"></span>
+        </div>
+        <p class="subline">локально в браузере <span>•</span> 53M</p>
+      </div>
+
+      <div class="tps-chip" title="Скорость генерации, токенов в секунду">
+        <b id="tpsValue">0</b><span>tok/s</span>
+      </div>
+
+      <div class="head-actions">
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="Настройки" title="Настройки">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"/>
+          </svg>
+        </button>
+        <button class="icon-btn info-btn" id="infoBtn" type="button" aria-label="О Ноки и датасетах" title="О Ноки">?</button>
+      </div>
+    </header>
+
+    <a class="donate-banner" id="donateLink"
+       href="https://t.me/tribute/app?startapp=ep_7qzGBGIMxtCFRnD6jYDtSRvtFzXZvuVPSK8VRTmTBqZYpDqKTI"
+       target="_blank" rel="noopener noreferrer">
+      <span class="donate-icon" aria-hidden="true">✦</span>
+      <span class="donate-copy">
+        <b id="donateLabel">Закинуть мне монетки</b>
+        <small id="donateCaption">Кофе для автора и чулки для Ноки — на GPU и токены для обучения v4</small>
+      </span>
+      <svg class="donate-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M7 17 17 7M8 7h9v9"/>
+      </svg>
+    </a>
+
+    <section class="chat-wrap" aria-label="Диалог с Ноки">
+      <div class="chat-log" id="chatLog" role="log" aria-live="polite"></div>
+    </section>
+
+    <form class="composer" id="composer" autocomplete="off">
+      <label class="sr-only" for="chatInput">Сообщение для Ноки</label>
+      <textarea id="chatInput" rows="1" maxlength="600" enterkeyhint="send" placeholder="Напиши Ноки…"></textarea>
+      <button class="send-btn" id="sendBtn" type="submit" aria-label="Отправить" title="Отправить">
+        <svg class="send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12h15M13 5l7 7-7 7"/>
+        </svg>
+      </button>
+    </form>
+  </main>
+
+  <div class="loader" id="loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <div class="loader-logo" aria-hidden="true">N</div>
+      <h2>Ноки</h2>
+      <p class="loader-status" id="loadStatus">Проверяю локальный кэш…</p>
+      <div class="progress"><i id="loadBar"></i></div>
+      <div class="progress-meta">
+        <span id="loadDetail">0%</span>
+        <span id="loadBytes">0 / 17.7 МБ</span>
+      </div>
+      <p class="loader-note">Веса загружаются один раз и остаются в браузере. Дальше Ноки работает без интернета.</p>
+      <button class="btn btn-primary" id="loadRetry" type="button" hidden>Повторить</button>
+      <button class="loader-skip" id="loadSkip" type="button">свернуть</button>
+    </div>
+  </div>
+
+  <dialog class="modal" id="settingsModal" aria-labelledby="settingsTitle">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">Связность</p>
+          <h2 id="settingsTitle">Тюнинг Ноки</h2>
+        </div>
+        <button class="modal-close" type="button" data-close aria-label="Закрыть">✕</button>
+      </div>
+      <p class="modal-lead">Канон — баланс. Строгий — меньше бреда. Дерзкий — живее, но рискованнее.</p>
+
+      <div class="preset-grid" id="presetGrid" role="group" aria-label="Пресеты температуры"></div>
+
+      <div class="sliders">
+        <label class="slider-row" for="tempRange">
+          <span class="slider-name">Температура <b id="tempOut">0.52</b></span>
+          <input id="tempRange" type="range" min="0.1" max="1.2" step="0.01" value="0.52">
+        </label>
+        <label class="slider-row" for="topPRange">
+          <span class="slider-name">Top-p <b id="topPOut">0.85</b></span>
+          <input id="topPRange" type="range" min="0.5" max="1" step="0.01" value="0.85">
+        </label>
+        <label class="slider-row" for="repRange">
+          <span class="slider-name">Repetition penalty <b id="repOut">1.12</b></span>
+          <input id="repRange" type="range" min="1" max="1.4" step="0.01" value="1.12">
+        </label>
+      </div>
+
+      <div class="ctx-card">
+        <div class="ctx-top">
+          <span>Память диалога</span>
+          <b id="settingsCtx">1 / 512</b>
+        </div>
+        <div class="ctx-bar"><i id="settingsCtxBar"></i></div>
+        <p>Когда контекст заполнится, самые старые ходы забудутся автоматически.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="resetChat" type="button">Сбросить диалог</button>
+        <button class="btn btn-primary" type="button" data-close>Готово</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="infoModal" aria-labelledby="infoTitle">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">О Ноки</p>
+          <h2 id="infoTitle">100% в браузере</h2>
+        </div>
+        <button class="modal-close" type="button" data-close aria-label="Закрыть">✕</button>
+      </div>
+      <p class="modal-lead">Ноки живёт в твоём телефоне через WebAssembly и Web Worker. Без серверов, аккаунтов и API-ключей. После первой загрузки интернет не нужен.</p>
+
+      <div class="spec-row" aria-label="Характеристики">
+        <span>53M</span>
+        <span>18 слоёв</span>
+        <span>ctx 512</span>
+        <span>WASM SIMD</span>
+      </div>
+
+      <section class="info-section">
+        <h3>Как он учится</h3>
+        <p>Под каждым ответом есть две реакции. <b>👍</b> сохраняет диалог как хороший SFT-пример. <b>👎</b> сохраняет контекст и плохой ответ как заготовку для DPO — потом автор прогонит её через модель-учителя.</p>
+      </section>
+
+      <section class="info-section">
+        <div class="stats">
+          <div class="stat">
+            <span class="stat-emoji" aria-hidden="true">👍</span>
+            <b id="likeCount">0</b>
+            <small>SFT-диалогов</small>
+          </div>
+          <div class="stat">
+            <span class="stat-emoji" aria-hidden="true">👎</span>
+            <b id="dislikeCount">0</b>
+            <small>DPO-заготовок</small>
+          </div>
+        </div>
+        <div class="download-row">
+          <button class="btn btn-download" id="downloadSft" type="button">
+            <span>Скачать</span>
+            <code>sft_likes.jsonl</code>
+          </button>
+          <button class="btn btn-download" id="downloadDpo" type="button">
+            <span>Скачать</span>
+            <code>dpo_dislikes.jsonl</code>
+          </button>
+        </div>
+        <p class="webhook-state" id="webhookStatus">Оценки пока хранятся только в этом браузере.</p>
+      </section>
+
+      <p class="modal-fine">Ноки может ошибаться — это маленькая модель. Твои реакции помогают сделать следующую версию лучше. Веса: <span id="infoSize">17.7 МБ</span>.</p>
+
+      <div class="modal-actions">
+        <a class="btn btn-ghost" id="infoDonate" href="https://t.me/tribute/app?startapp=ep_7qzGBGIMxtCFRnD6jYDtSRvtFzXZvuVPSK8VRTmTBqZYpDqKTI" target="_blank" rel="noopener noreferrer">Поддержать</a>
+        <button class="btn btn-primary" type="button" data-close>Понятно</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript><div class="noscript">Для Ноки нужен JavaScript и WebAssembly. Всё считается локально в браузере.</div></noscript>
+
+  <script src="./config.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
+</body>
+</html>

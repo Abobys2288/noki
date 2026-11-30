@@ -1,0 +1,49 @@
+# Все скрипты сбора датасетов, учителей, дистилляции и студия
+data/
+check_distill.py
+distill_batch.py
+hybrid_teacher.py
+lmstudio_teacher.py
+lmstudio_teacher_remote.py
+particle_teacher.py
+prepare_v3_1.py
+student_server.py
+noki_chat_studio.py
+scripts/test_api.py
+
+# Все конфиги и файлы с ключами (web/config.js остаётся — там только ссылка на Tribute)
+configs/
+*config*.json
+*.key
+*.env
+.env*
+android/local.properties
+
+# Тяжёлые чекпоинты, претрейн и дубли весов
+*.pt
+*.pth
+*.bin
+train/out*/
+export/out/
+
+# Веса модели для GitHub Pages оставляем
+!web/wasm/*.bin
+
+# Артефакты сборки Android, Gradle, CMake и бинарники
+android/.gradle/
+android/app/.cxx/
+android/app/build/
+android/build-arm-test/
+android/Configure
+*.exe
+*.o
+*.so
+*.apk
+*.dex
+*.class
+
+# Кэш Python и временные файлы
+__pycache__/
+*.py[cod]
+_tmp_*
+.playwright-mcp/
