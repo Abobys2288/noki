@@ -1287,7 +1287,7 @@ function bootWorker() {
 
   let worker;
   try {
-    worker = new Worker('./worker.js?v=7', { name: 'noki-engine' });
+    worker = new Worker('./worker.js?v=8', { name: 'noki-engine' });
   } catch (err) {
     loaderError('Worker не запустился. Открой сайт по http(s), а не через file://.');
     return;

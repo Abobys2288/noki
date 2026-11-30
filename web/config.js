@@ -26,8 +26,8 @@ window.NOKI_CONFIG = {
   cache: {
     dbName: "noki-local",
     dbVersion: 1,
-    shellCache: "noki-shell-v7",
-    assetCache: "noki-assets-v7",
+    shellCache: "noki-shell-v8",
+    assetCache: "noki-assets-v8",
   },
 
   donation: {
@@ -36,7 +36,7 @@ window.NOKI_CONFIG = {
     caption: "Кофе для автора и чулки для Ноки — на GPU и токены для обучения v4",
   },
 
-  webhookUrl: "https://script.google.com/macros/s/AKfycbxo5YcOXVaX2vBhJjmzR-F4c7Ak73PuYgsq5nw7G--TfB8jGOB5zsrWe1ZEGKik8OXiJA/exec",
+  webhookUrl: "https://script.google.com/macros/s/AKfycbwUyeJizeU7uWDgBf6Dwpva45Y8VooI71fJZN_p0V3JdpaeXkXKGk2MRS0iUY7qlhpV/exec",
 
   /* Сколько последних чатов отправлять по кнопке в список чатов */
   chatExport: {
