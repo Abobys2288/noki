@@ -19,7 +19,8 @@ static void stream_to_stdout(void *user, const char *utf8, int len) {
 static void print_usage(const char *argv0) {
     printf(
         "Использование: %s --model <model.bin> [параметры]\n"
-        "  --threads N      потоков matmul (1 или 2, по умолчанию 2)\n"
+        "  --threads N      потоков matmul (0 = авто по числу ядер, по "
+        "умолчанию 0)\n"
         "  --temp F         температура (0 = greedy, по умолчанию 0.4)\n"
         "  --top-k N        top-k (по умолчанию 40, 0 = выкл)\n"
         "  --top-p F        nucleus (по умолчанию 0.92)\n"
@@ -58,8 +59,8 @@ int main(int argc, char **argv) {
     SetConsoleCP(65001);
 #endif
     setvbuf(stdout, NULL, _IONBF, 0);
-    const char *model_path = "export/out/noki-26m.bin";
-    int threads = 2;
+    const char *model_path = "export/out/noki-53m-v3_1.bin";
+    int threads = SLM_THREADS_AUTO;
     slm_params params;
     slm_default_params(&params);
 
@@ -128,10 +129,11 @@ int main(int argc, char **argv) {
     slm_model_info info;
     slm_model_info_get(engine, &info);
     printf(
-        "Ноки-26M: %u слоёв, d_model=%u, vocab=%u, ctx=%u, "
-        "параметров %llu, потоков %d\n",
+        "Ноки: %u слоёв, d_model=%u, vocab=%u, ctx=%u, "
+        "параметров %.2fM (%llu), потоков %d\n",
         info.n_layers, info.d_model, info.vocab_size, info.max_seq_len,
-        (unsigned long long)info.n_params, info.threads);
+        (double)info.n_params / 1e6, (unsigned long long)info.n_params,
+        info.threads);
     printf("Команды: /reset — сброс контекста, /quit — выход.\n\n");
     slm_chat_reset(engine);
 

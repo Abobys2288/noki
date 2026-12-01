@@ -1,7 +1,7 @@
 #ifndef SLM_POOL_H
 #define SLM_POOL_H
 
-#define SLM_MAX_THREADS 4
+#include "../include/slm.h"
 
 typedef void (*slm_job_fn)(void *arg, int tid, int nthreads);
 

@@ -13,6 +13,11 @@ typedef struct slm_engine slm_engine;
 /* Callback получает ТОЛЬКО завершённые валидные UTF-8 последовательности. */
 typedef void (*slm_token_cb)(void *user, const char *utf8, int len);
 
+/* Значение threads: 0 = автоматически по числу доступных ядер. */
+#define SLM_THREADS_AUTO 0
+/* Верхняя граница числа потоков matmul. */
+#define SLM_MAX_THREADS 64
+
 typedef struct slm_params {
     float temperature;        /* 0 = greedy */
     float top_p;              /* 1.0 = выключено */
@@ -21,7 +26,7 @@ typedef struct slm_params {
     int repetition_last_n;    /* окно истории, обычно 64 */
     int max_new_tokens;
     uint64_t seed;            /* 0 = случайный seed */
-    int threads;              /* 1 или 2 */
+    int threads;              /* 0 = авто, иначе 1..SLM_MAX_THREADS */
     int print_tokens;         /* debug: печатать token_ids в stderr */
 } slm_params;
 
@@ -52,6 +57,7 @@ typedef struct slm_model_info {
 
 void slm_default_params(slm_params *p);
 
+/* threads: 0 = авто по числу ядер (см. SLM_THREADS_AUTO). */
 int slm_load(const char *path, int threads, slm_engine **out, char *errbuf,
              size_t errlen);
 void slm_free(slm_engine *e);

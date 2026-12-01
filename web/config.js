@@ -4,15 +4,15 @@
  */
 window.NOKI_CONFIG = {
   botName: "Ноки",
-  versionLabel: "v3.1 · 53M",
+  versionLabel: "v3.2 · 53M",
 
   model: {
-    url: "./wasm/noki-53m-v3_1.bin",
+    url: "./wasm/noki-53m-v3_2.bin",
     tokenizerUrl: "./wasm/bpe.model.json",
-    manifestUrl: "./wasm/noki-53m-v3_1.manifest.json",
-    version: "v3_1-2026-11",
+    manifestUrl: "./wasm/noki-53m-v3_2.manifest.json",
+    version: "v3_2-2026-12",
     sizeBytes: 18562176,
-    sha256: "441cd57114a39d056393899e8b4deff9a7eadab524296d300f2d77586f20d7e0",
+    sha256: "E6DEB0C6BBA950F23DF285B1196382EFAEFA4C7AC98A73A071B10905D1B06A29",
   },
 
   /* Не менять без пересборки engine/build_wasm.ps1 */
@@ -26,8 +26,8 @@ window.NOKI_CONFIG = {
   cache: {
     dbName: "noki-local",
     dbVersion: 1,
-    shellCache: "noki-shell-v9",
-    assetCache: "noki-assets-v9",
+    shellCache: "noki-shell-v10",
+    assetCache: "noki-assets-v10",
   },
 
   donation: {

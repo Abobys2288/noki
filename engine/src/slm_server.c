@@ -12,7 +12,7 @@
  *   mingw32-make slm_server LDLIBS="-lm -pthread -static"
  *
  * Запуск:
- *   slm_server.exe --model ..\export\out\noki-26m.bin --port 8080
+ *   slm_server.exe --model ..\export\out\model.bin --port 8080 --threads 0
  */
 
 #include "slm_internal.h"
@@ -465,8 +465,32 @@ static void send_error(sock_t fd, int code, const char *status,
 static slm_engine *g_engine = NULL;
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static slm_params g_defaults;
-static char g_model[128] = "noki-26m";
+static char g_model[128] = "";
+static int g_model_explicit = 0;
 static volatile long g_counter = 0;
+
+/* Если имя модели не задано через --model-name, берём его из имени файла:
+ * так API не показывает устаревший захардкоженный размер модели. */
+static void model_name_from_path(const char *path) {
+    const char *base = path;
+    for (const char *p = path; *p != '\0'; p++) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+    const char *dot = strrchr(base, '.');
+    size_t len = (dot != NULL && dot != base) ? (size_t)(dot - base)
+                                              : strlen(base);
+    if (len == 0) {
+        snprintf(g_model, sizeof(g_model), "noki");
+        return;
+    }
+    if (len >= sizeof(g_model)) {
+        len = sizeof(g_model) - 1u;
+    }
+    memcpy(g_model, base, len);
+    g_model[len] = '\0';
+}
 
 static unsigned long long g_rng = 0x9E3779B97F4A7C15ULL;
 
@@ -1029,11 +1053,21 @@ static void handle_client(sock_t fd) {
                strcmp(path, "/v1/completions") == 0) {
         handle_chat(fd, body, body_len, 0);
     } else if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
-        const char *html =
-            "<!doctype html><meta charset=utf-8><title>Noki API</title>"
-            "<h1>Noki 26M — OpenAI-compatible API</h1>"
-            "<p>POST /v1/chat/completions | POST /v1/completions | "
-            "GET /v1/models | GET /health</p>";
+        slm_model_info info;
+        double params_m = 0.0;
+        int nthreads = 1;
+        if (g_engine != NULL && slm_model_info_get(g_engine, &info) == 0) {
+            params_m = (double)info.n_params / 1e6;
+            nthreads = info.threads;
+        }
+        char html[1024];
+        snprintf(html, sizeof(html),
+                 "<!doctype html><meta charset=utf-8><title>%s API</title>"
+                 "<h1>%s — OpenAI-compatible API</h1>"
+                 "<p>%.2fM параметров, %d потоков</p>"
+                 "<p>POST /v1/chat/completions | POST /v1/completions | "
+                 "GET /v1/models | GET /health</p>",
+                 g_model, g_model, params_m, nthreads);
         send_http(fd, 200, "OK", "text/html; charset=utf-8", html,
                   strlen(html));
     } else {
@@ -1063,8 +1097,8 @@ static void usage(const char *argv0) {
         "Использование: %s --model <model.bin> [параметры]\n"
         "  --host H           адрес (по умолчанию 127.0.0.1)\n"
         "  --port N           порт (по умолчанию 8080)\n"
-        "  --model-name S     имя модели в API (по умолчанию noki-26m)\n"
-        "  --threads N        потоков matmul (1 или 2)\n"
+        "  --model-name S     имя модели в API (по умолчанию — имя файла)\n"
+        "  --threads N        потоков matmul (0 = авто по числу ядер)\n"
         "  --temp F           температура по умолчанию (0.4)\n"
         "  --top-k N          top-k по умолчанию (40, 0 = выкл)\n"
         "  --top-p F          nucleus по умолчанию (0.92)\n"
@@ -1082,10 +1116,10 @@ int main(int argc, char **argv) {
         return 1;
     }
 #endif
-    const char *model_path = "export/out/noki-26m.bin";
+    const char *model_path = "export/out/noki-53m-v3_1.bin";
     const char *host = "127.0.0.1";
     int port = 8080;
-    int threads = 2;
+    int threads = SLM_THREADS_AUTO;
     slm_default_params(&g_defaults);
     g_defaults.max_new_tokens = 128;
 
@@ -1098,6 +1132,7 @@ int main(int argc, char **argv) {
             port = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--model-name") == 0 && i + 1 < argc) {
             snprintf(g_model, sizeof(g_model), "%s", argv[++i]);
+            g_model_explicit = 1;
         } else if (strcmp(argv[i], "--threads") == 0 && i + 1 < argc) {
             threads = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--temp") == 0 && i + 1 < argc) {
@@ -1121,6 +1156,10 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (!g_model_explicit) {
+        model_name_from_path(model_path);
+    }
+
     char err[512];
     if (slm_load(model_path, threads, &g_engine, err, sizeof(err)) != 0) {
         fprintf(stderr, "Ошибка загрузки модели: %s\n", err);
@@ -1129,10 +1168,11 @@ int main(int argc, char **argv) {
     slm_model_info info;
     slm_model_info_get(g_engine, &info);
     fprintf(stderr,
-            "Ноки: %u слоёв, d_model=%u, vocab=%u, ctx=%u, параметров %llu, "
-            "потоков %d\n",
+            "Ноки: %u слоёв, d_model=%u, vocab=%u, ctx=%u, параметров %.2fM "
+            "(%llu), потоков %d\n",
             info.n_layers, info.d_model, info.vocab_size, info.max_seq_len,
-            (unsigned long long)info.n_params, info.threads);
+            (double)info.n_params / 1e6, (unsigned long long)info.n_params,
+            info.threads);
     if (slm_chat_reset(g_engine) != 0) {
         fprintf(stderr, "Не удалось инициализировать контекст\n");
         return 1;

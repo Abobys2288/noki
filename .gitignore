@@ -33,14 +33,20 @@ export/out/
 android/.gradle/
 android/app/.cxx/
 android/app/build/
-android/build-arm-test/
+android/modern/.cxx/
+android/modern/build/
+android/build-*/
 android/Configure
 *.exe
 *.o
 *.so
 *.apk
+!web/Noki-Modern.apk
 *.dex
 *.class
+
+# Локальный handoff (внутри SSH-пароль)
+HANDOFF_NEXT_AGENT.md
 
 # Кэш Python и временные файлы
 __pycache__/

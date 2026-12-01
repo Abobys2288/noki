@@ -361,22 +361,26 @@ static inline void slm_axpy_f32(float *dst, const float *src, float w, int n) {
     }
 }
 
-static int slm_attention_layer(slm_engine *e, int layer, int pos) {
-    const int H = (int)e->n_heads;
+typedef struct slm_attn_job {
+    slm_engine *e;
+    int layer;
+    int pos;
+} slm_attn_job;
+
+/* Обрабатывает диапазон голов. scores — локальный scratch вызывающего потока:
+ * у каждой головы свой курсор по позициям, поэтому общий e->scores нельзя. */
+static void slm_attention_heads(slm_engine *e, int layer, int pos, int h_start,
+                                int h_end, float *scores) {
     const int KH = (int)e->n_kv_heads;
     const int D = (int)e->head_dim;
     const int KVD = (int)e->kv_dim;
-    const int rep = H / KH;
+    const int rep = (int)e->n_heads / KH;
     const size_t layer_off = (size_t)layer * e->max_seq_len * (size_t)KVD;
     float *kbase = e->kv;
     float *vbase = e->kv + (size_t)e->n_layers * e->max_seq_len * KVD;
-    const size_t pos_off = (size_t)pos * (size_t)KVD;
-    memcpy(kbase + layer_off + pos_off, e->kcur, (size_t)KVD * sizeof(float));
-    memcpy(vbase + layer_off + pos_off, e->vcur, (size_t)KVD * sizeof(float));
     const float scale = 1.0f / sqrtf((float)D);
-    memset(e->att_out, 0, (size_t)e->d_model * sizeof(float));
 
-    for (int h = 0; h < H; h++) {
+    for (int h = h_start; h < h_end; h++) {
         int kh = h / rep;
         const float *qh = e->qcur + (size_t)h * D;
         const float *kptr_base = kbase + layer_off + (size_t)kh * D;
@@ -385,24 +389,58 @@ static int slm_attention_layer(slm_engine *e, int layer, int pos) {
         for (int t = 0; t <= pos; t++) {
             const float *kt = kptr_base + (size_t)t * KVD;
             float sc = slm_dot_f32(qh, kt, D) * scale;
-            e->scores[t] = sc;
+            scores[t] = sc;
             if (sc > max_score) {
                 max_score = sc;
             }
         }
         float sum = 0.0f;
         for (int t = 0; t <= pos; t++) {
-            float ex = expf(e->scores[t] - max_score);
-            e->scores[t] = ex;
+            float ex = expf(scores[t] - max_score);
+            scores[t] = ex;
             sum += ex;
         }
         float inv = sum > 0.0f ? 1.0f / sum : 0.0f;
         float *out = e->att_out + (size_t)h * D;
         for (int t = 0; t <= pos; t++) {
-            float w = e->scores[t] * inv;
+            float w = scores[t] * inv;
             const float *vt = vptr_base + (size_t)t * KVD;
             slm_axpy_f32(out, vt, w, D);
         }
+    }
+}
+
+static void slm_attention_job_fn(void *arg, int tid, int nthreads) {
+    slm_attn_job *j = (slm_attn_job *)arg;
+    const int H = (int)j->e->n_heads;
+    const int hs = (int)((int64_t)H * tid / nthreads);
+    const int he = (int)((int64_t)H * (tid + 1) / nthreads);
+    float scores[SLM_HARD_MAX_SEQ];
+    slm_attention_heads(j->e, j->layer, j->pos, hs, he, scores);
+}
+
+static int slm_attention_layer(slm_engine *e, int layer, int pos) {
+    const int H = (int)e->n_heads;
+    const int KVD = (int)e->kv_dim;
+    const size_t layer_off = (size_t)layer * e->max_seq_len * (size_t)KVD;
+    float *kbase = e->kv;
+    float *vbase = e->kv + (size_t)e->n_layers * e->max_seq_len * KVD;
+    const size_t pos_off = (size_t)pos * (size_t)KVD;
+    memcpy(kbase + layer_off + pos_off, e->kcur, (size_t)KVD * sizeof(float));
+    memcpy(vbase + layer_off + pos_off, e->vcur, (size_t)KVD * sizeof(float));
+    memset(e->att_out, 0, (size_t)e->d_model * sizeof(float));
+
+    /* На коротком контексте синхронизация дороже самой работы, поэтому
+     * параллелим головы только когда позиций уже достаточно много. */
+    if (e->threads > 1 && pos >= 160 && H > 1) {
+        slm_attn_job job;
+        job.e = e;
+        job.layer = layer;
+        job.pos = pos;
+        slm_pool_run(&e->pool, slm_attention_job_fn, &job);
+    } else {
+        float scores[SLM_HARD_MAX_SEQ];
+        slm_attention_heads(e, layer, pos, 0, H, scores);
     }
     return 0;
 }

@@ -1,19 +1,19 @@
-# Makefile для нативного движка Ноки-26M.
+# Makefile для нативного движка Ноки.
 #
 # Linux/Android:
 #   make
-#   ./slm_chat --model ../export/out/noki-26m.bin
+#   ./slm_chat --model ../export/out/model.bin
 #
 # Windows (MinGW-w64, gcc + winpthreads):
 #   mingw32-make
-#   slm_chat.exe --model ..\export\out\noki-26m.bin
+#   slm_chat.exe --model ..\export\out\model.bin
 #
 # ARMv7:
 #   make NEON=1
 #
 # Тесты:
 #   make test_kernels && ./test_kernels
-#   make test_tokenizer && ./test_tokenizer ../export/out/noki-26m.bin
+#   make test_tokenizer && ./test_tokenizer ../export/out/model.bin
 #   python tests/make_reference.py --bin ... --out tests/ref.bin
 #   make test_parity && ./test_parity --model ... --ref tests/ref.bin
 

@@ -40,7 +40,7 @@ void slm_default_params(slm_params *p) {
     p->repetition_last_n = 64;
     p->max_new_tokens = 96;
     p->seed = 0;
-    p->threads = 2;
+    p->threads = SLM_THREADS_AUTO;
     p->print_tokens = 0;
 }
 
@@ -360,6 +360,10 @@ int slm_chat_generate(slm_engine *e, const slm_params *params, slm_token_cb cb,
             return -1;
         }
         slm_utf8_stream_feed_token(&stream, &e->tok, token);
+        /* Отдаём UI уже завершённые UTF-8 последовательности сразу, а не
+         * копим до 192 байт/конца генерации — иначе короткие ответы
+         * появляются только post factum. */
+        slm_utf8_stream_flush(&stream);
         generated++;
         if (!want_next) {
             hit_limit = 1;

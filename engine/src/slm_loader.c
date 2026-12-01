@@ -24,6 +24,23 @@ typedef struct slm_dir_entry {
     uint64_t offset;
 } slm_dir_entry;
 
+/* 0 в slm_load() означает «все доступные ядра»; в WASM потоков всё равно
+ * нет, поэтому там честно возвращаем 1. */
+static int slm_detect_hw_threads(void) {
+#if defined(__EMSCRIPTEN__)
+    return 1;
+#elif defined(_WIN32)
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    return si.dwNumberOfProcessors > 0 ? (int)si.dwNumberOfProcessors : 1;
+#elif defined(_SC_NPROCESSORS_ONLN)
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? (int)n : 1;
+#else
+    return 1;
+#endif
+}
+
 void slm_set_error(char *buf, size_t len, const char *fmt, ...) {
     if (buf == NULL || len == 0) {
         return;
@@ -634,7 +651,17 @@ static int slm_load_core(slm_engine *e, const uint8_t *base, size_t size,
         }
     }
 
-    if (slm_pool_init(&e->pool, threads) != 0) {
+    int nthreads = threads;
+    if (nthreads <= SLM_THREADS_AUTO) {
+        nthreads = slm_detect_hw_threads();
+    }
+    if (nthreads < 1) {
+        nthreads = 1;
+    }
+    if (nthreads > SLM_MAX_THREADS) {
+        nthreads = SLM_MAX_THREADS;
+    }
+    if (slm_pool_init(&e->pool, nthreads) != 0) {
         slm_set_error(errbuf, errlen, "Не удалось создать пул потоков");
         goto fail;
     }
