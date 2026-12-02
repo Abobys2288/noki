@@ -461,7 +461,13 @@ public final class MainActivity extends Activity implements SlmEngine.Listener {
         }
         scroll.post(new Runnable() {
             @Override public void run() {
-                scroll.fullScroll(View.FOCUS_DOWN);
+                // Scroll to the bottom WITHOUT moving focus. fullScroll(FOCUS_DOWN)
+                // would pull focus off the EditText onto selectable chat bubbles,
+                // dismissing the keyboard and making the input unusable after the
+                // first reply. smoothScrollTo only moves the viewport.
+                View child = scroll.getChildAt(0);
+                int bottom = child == null ? 0 : child.getHeight();
+                scroll.smoothScrollTo(0, bottom);
             }
         });
     }

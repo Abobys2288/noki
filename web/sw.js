@@ -2,7 +2,7 @@
 
 'use strict';
 
-const VERSION = 'v10';
+const VERSION = 'v11';
 const SHELL_CACHE = 'noki-shell-' + VERSION;
 const ASSET_CACHE = 'noki-assets-' + VERSION;
 
@@ -10,13 +10,13 @@ const SHELL = [
   './',
   './index.html',
   './styles.css',
-  './styles.css?v=10',
+  './styles.css?v=11',
   './app.js',
-  './app.js?v=10',
+  './app.js?v=11',
   './worker.js',
-  './worker.js?v=10',
+  './worker.js?v=11',
   './config.js',
-  './config.js?v=10',
+  './config.js?v=11',
   './manifest.webmanifest',
   './assets/icon.svg',
   './wasm/noki.js',
@@ -119,3 +119,4 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
+
